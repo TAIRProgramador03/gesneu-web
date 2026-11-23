@@ -5,6 +5,7 @@ import Card from '@mui/material/Card';
 import Collapse from '@mui/material/Collapse';
 import { ArrowRight, ChevronDown, CircleCheckBig, Clock3, Info, ListChecks, Loader2, MapPinned, TriangleAlert, Wrench } from 'lucide-react';
 import { Button as ButtonCustom } from '@/components/ui/button';
+import { Combobox } from '@/components/ui/combobox';
 import type { ColaS60Cabeza } from '@/api/Neumaticos';
 
 /**
@@ -64,15 +65,56 @@ interface ColaS60BannerProps {
 }
 
 export function ColaS60Banner({
-  grupos,
+  grupos: gruposTodos,
   placaActual,
   onIrAPlaca,
   cargando = false,
   soloInformativo = false,
 }: ColaS60BannerProps) {
   const [abierto, setAbierto] = React.useState(false);
+  // '' = todos los talleres.
+  const [taller, setTaller] = React.useState('');
+
+  /** Talleres que tienen S60 pendientes, sin repetir y en orden alfabético. */
+  const talleres = React.useMemo(() => {
+    const nombres = new Set<string>();
+    for (const g of gruposTodos) {
+      const nombre = g.taller?.trim();
+      if (nombre) nombres.add(nombre);
+    }
+    return [...nombres].sort((a, b) => a.localeCompare(b)).map((t) => ({ value: t, label: t }));
+  }, [gruposTodos]);
+
+  // El filtro es solo para los usuarios exentos (GESNEU / EGAMBOA): el resto ve
+  // siempre la cola completa porque a ellos les bloquea en orden global.
+  const filtroDisponible = soloInformativo && talleres.length > 1;
+  const tallerActivo = filtroDisponible ? taller : '';
+
+  const grupos = React.useMemo(
+    () => (tallerActivo ? gruposTodos.filter((g) => g.taller?.trim() === tallerActivo) : gruposTodos),
+    [gruposTodos, tallerActivo],
+  );
 
   const cabeza = grupos[0];
+
+  const filtroTaller = filtroDisponible ? (
+    <div className="mb-3 flex items-center gap-2">
+      <Wrench size={14} className="shrink-0 text-sky-700 dark:text-sky-300" />
+      <Combobox
+        options={talleres}
+        value={taller}
+        onChange={(v) => {
+          // cmdk puede devolver el valor en minúsculas: se recupera el original.
+          const opcion = talleres.find((t) => t.value.toLowerCase() === v.toLowerCase());
+          setTaller(opcion ? opcion.value : '');
+        }}
+        placeholder="Todos los talleres"
+        searchPlaceholder="Buscar taller..."
+        clearText="Todos los talleres"
+        className="h-8 w-full max-w-64 text-xs"
+      />
+    </div>
+  ) : null;
 
   /**
    * Mientras se averigua la cola hay que decirlo.
@@ -100,6 +142,21 @@ export function ColaS60Banner({
               Un momento: puede que haya una placa que atender primero.
             </span>
           </div>
+        </div>
+      </Card>
+    );
+  }
+
+  // Con un taller filtrado que no tiene pendientes hay que dejar el filtro a la
+  // vista; si no, el aviso desaparece y no se puede volver a "todos".
+  if (!cabeza && tallerActivo) {
+    return (
+      <Card sx={{ borderRadius: 3, boxShadow: '0 6px 20px rgba(15, 23, 42, 0.06)', border: 'none' }}>
+        <div className="rounded-2xl border border-sky-200 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-500/10 p-4 md:p-5">
+          {filtroTaller}
+          <p className="text-sm text-sky-800 dark:text-sky-200">
+            No hay S60 pendientes en {tallerActivo}.
+          </p>
         </div>
       </Card>
     );
@@ -159,6 +216,7 @@ export function ColaS60Banner({
       }}
     >
       <div className={`rounded-2xl border p-4 md:p-5 ${tono.card}`}>
+        {filtroTaller}
         {/* --- La que toca ahora ------------------------------------------ */}
         <div className="flex flex-col gap-4 md:flex-row md:items-center">
           <div className={`flex size-11 shrink-0 items-center justify-center rounded-xl ${tono.icono}`}>
