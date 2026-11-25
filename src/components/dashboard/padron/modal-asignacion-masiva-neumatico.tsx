@@ -605,7 +605,7 @@ export const ModalAsignacionMasivaNeumatico = ({ open, onClose, onSuccess }: Mod
                         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                           <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">{fila.placa}</span>
                           <span className="inline-flex items-center rounded-md bg-slate-100 dark:bg-superficie-2 px-1.5 py-0.5 text-xs font-medium text-slate-600 dark:text-slate-300 ring-1 ring-inset ring-slate-200">
-                            {fila.kilometraje.toLocaleString('es-PE')} km
+                            {fila.kilometraje} km
                           </span>
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
@@ -646,7 +646,7 @@ export const ModalAsignacionMasivaNeumatico = ({ open, onClose, onSuccess }: Mod
                             {fila.placa}
                           </span>
                           <span className="inline-flex items-center rounded-md bg-slate-100 dark:bg-superficie-2 px-1.5 py-0.5 text-xs font-medium text-slate-600 dark:text-slate-300 ring-1 ring-inset ring-slate-200">
-                            {fila.kilometraje.toLocaleString('es-PE')} km
+                            {fila.kilometraje} km
                           </span>
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
