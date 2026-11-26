@@ -35,6 +35,8 @@ import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useUser } from '@/hooks/use-user';
+import { esUsuarioSinColaS60 } from '@/hooks/use-cola-s60';
 
 interface ModalDesasignarProps {
     open: boolean;
@@ -70,6 +72,9 @@ const TIPOS_BAJA = [
     { valor: 'SINIESTRO', etiqueta: 'Siniestro' },
     { valor: 'FALLA DE FABRICA', etiqueta: 'Falla de fábrica' },
 ];
+
+/** Operaciones en las que GESNEU / EGAMBOA pueden desasignar por venta. */
+const OPERACIONES_CON_VENTA = ['TAIR AREQUIPA', 'TAIR LIMA'];
 
 const PASOS = ['Qué sale', 'Qué entra', 'Confirmar'];
 const TOPE_TARJETAS = 40;
@@ -374,6 +379,18 @@ export const ModalDesasignar: React.FC<ModalDesasignarProps> = memo(({
     const theme = useTheme();
     const esPantallaChica = useMediaQuery(theme.breakpoints.down('lg'));
 
+    const { user } = useUser();
+
+    /**
+     * Desasignación por venta: solo GESNEU / EGAMBOA y solo en vehículos de
+     * TAIR AREQUIPA o TAIR LIMA. Entran neumáticos de baja y no hay S60.
+     * Para el resto el modal es la desasignación normal de siempre.
+     */
+    const puedeVender = esUsuarioSinColaS60(user?.usuario)
+        && OPERACIONES_CON_VENTA.includes(String(vehiculo?.operacion ?? '').trim().toUpperCase());
+    const [tipoDesasignacion, setTipoDesasignacion] = useState<'normal' | 'venta'>('normal');
+    const esVenta = puedeVender && tipoDesasignacion === 'venta';
+
     const [paso, setPaso] = useState(0);
     /** posición -> neumático marcado para salir */
     const [marcados, setMarcados] = useState<Record<string, any>>({});
@@ -388,8 +405,8 @@ export const ModalDesasignar: React.FC<ModalDesasignarProps> = memo(({
     const [busqueda, setBusqueda] = useState('');
 
     const { data: disponibles = [] } = useQuery({
-        queryKey: ['neumaticos-disponibles-con-bajas'],
-        queryFn: () => obtenerNeumaticosDisponibles('desasignacion'),
+        queryKey: ['neumaticos-disponibles-con-bajas', { esVenta }],
+        queryFn: () => obtenerNeumaticosDisponibles(esVenta ? 'venta' : 'desasignacion'),
         staleTime: 0,
         enabled: open,
     });
@@ -461,6 +478,7 @@ export const ModalDesasignar: React.FC<ModalDesasignarProps> = memo(({
     useEffect(() => {
         if (!open) return;
         setPaso(0);
+        setTipoDesasignacion('normal');
         setMarcados({});
         setAccion('');
         setTipoAccion('');
@@ -645,7 +663,7 @@ export const ModalDesasignar: React.FC<ModalDesasignarProps> = memo(({
         });
 
         try {
-            const data = await desasignarConReemplazo({ desasignaciones, asignaciones });
+            const data = await desasignarConReemplazo({ desasignaciones, asignaciones, esVenta });
             toast.success(
                 data?.mensaje || `${desasignaciones.length} desasignación(es) y ${asignaciones.length} asignación(es) registradas correctamente.`,
                 { position: 'top-right', duration: 6000 }
@@ -702,7 +720,7 @@ export const ModalDesasignar: React.FC<ModalDesasignarProps> = memo(({
                         : 'Así quedará el vehículo al guardar.'}
             </p>
             <DiagramaVehiculo
-                    etiquetaDatos="remanente"
+                etiquetaDatos="remanente"
                 neumaticosAsignados={neumaticosEnDiagrama}
                 layout="modal"
                 tipoModal="mantenimiento"
@@ -739,6 +757,28 @@ export const ModalDesasignar: React.FC<ModalDesasignarProps> = memo(({
 
             <Card sx={{ p: 2, borderRadius: 2.5, border: '1px solid var(--border)' }} elevation={0}>
                 <p className="mb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">Motivo de la salida</p>
+                {puedeVender && (
+                    <Field className="mb-3">
+                        <FieldLabel htmlFor="tipo-desasignacion">Tipo de desasignación</FieldLabel>
+                        <Select
+                            value={tipoDesasignacion}
+                            onValueChange={(v) => {
+                                setTipoDesasignacion(v as 'normal' | 'venta');
+                                // Cambia la lista de neumáticos que pueden entrar: lo elegido antes ya no vale.
+                                setReemplazos({});
+                                setPosicionObjetivo(null);
+                            }}
+                        >
+                            <SelectTrigger id="tipo-desasignacion">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="normal">Normal (con S60)</SelectItem>
+                                <SelectItem value="venta">Unidad a venta (sin S60)</SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </Field>
+                )}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <Field>
                         <FieldLabel htmlFor="accion-desasignar">Acción</FieldLabel>

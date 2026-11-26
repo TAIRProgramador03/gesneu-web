@@ -113,7 +113,7 @@ export const obtenerNeumaticosAsignadosPorPlaca = async (placa: string) => {
 };
 
 // Obtener la lista de neumáticos disponibles x usuario
-export const obtenerNeumaticosDisponibles = async (type = 'asignacion') => {
+export const obtenerNeumaticosDisponibles = async (type: 'asignacion' | 'desasignacion' | 'venta' | string = 'asignacion') => {
   try {
 
     const response = await axios.get(`/api/po-neumaticos-disponibles/`, {
