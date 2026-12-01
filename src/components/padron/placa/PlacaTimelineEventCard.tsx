@@ -72,6 +72,8 @@ function NeuRow({ neu, tipo }: { neu: NeumaticoDelHistorial; tipo: number }) {
   const accent = timelineCardAccent(tipo)
   const obs = neu.OBSERVACION?.trim()
   const posDisplay = neu.POSICION_NUEVA_EN_VEHICULO ?? neu.POSICION_ANTERIOR_EN_VEHICULO
+  const tipoBaja = neu.TIPO_BAJA?.trim()
+  const tipoBajaLabel = tipoBaja ? `${tipoBaja.charAt(0).toUpperCase()}${tipoBaja.slice(1).toLowerCase()}` : ''
 
   return (
     <div className="rounded-lg bg-gray-50 dark:bg-superficie-1 p-2.5 space-y-1.5">
@@ -97,6 +99,13 @@ function NeuRow({ neu, tipo }: { neu: NeumaticoDelHistorial; tipo: number }) {
             {posDisplay}
           </span>
         ) : null}
+
+        {tipoBajaLabel && (
+          <span className="inline-flex items-center gap-1 rounded-md bg-red-50 dark:bg-red-500/10 px-2 py-0.5 text-xs font-medium text-red-700 dark:text-red-300">
+            <PackageMinus className="size-3 shrink-0" />
+            Baja: {tipoBajaLabel}
+          </span>
+        )}
 
         <div className="flex items-center gap-2 ml-auto shrink-0">
           {neu.KM_RECORRIDOS_EN_ETAPA !== null && (

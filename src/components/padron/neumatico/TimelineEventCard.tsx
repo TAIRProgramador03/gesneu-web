@@ -82,7 +82,11 @@ export const TimelineEventCard = ({ mov, isLast }: { mov: MovimientoHistorial; i
   const [expanded, setExpanded] = useState(false)
   const accent = timelineCardAccent(mov.ID_ACCION_REALIZADA)
 
+  const tipoBaja = mov.TIPO_BAJA?.trim()
+  const tipoBajaLabel = tipoBaja ? `${tipoBaja.charAt(0).toUpperCase()}${tipoBaja.slice(1).toLowerCase()}` : ''
+
   const hasDetails =
+    Boolean(tipoBaja) ||
     mov.PRESION_AIRE_PSI !== null ||
     mov.TORQUE_APLICADO_NM !== null ||
     mov.POSICION_ANTERIOR_EN_VEHICULO ||
@@ -133,6 +137,12 @@ export const TimelineEventCard = ({ mov, isLast }: { mov: MovimientoHistorial; i
 
               <div className="flex items-center gap-3 shrink-0">
                 {/* Quick preview chips — tinted per type */}
+                {!expanded && tipoBajaLabel && (
+                  <span className={cn("hidden sm:inline-flex items-center gap-1 text-xs rounded-full px-2 py-0.5", accent.chip)}>
+                    <PackageMinus className="size-3" />
+                    {tipoBajaLabel}
+                  </span>
+                )}
                 {!expanded && mov.PLACA_VEHICULO && (
                   <span className={cn("hidden sm:inline-flex items-center gap-1 text-xs rounded-full px-2 py-0.5", accent.chip)}>
                     <Truck className="size-3" />
@@ -183,6 +193,9 @@ export const TimelineEventCard = ({ mov, isLast }: { mov: MovimientoHistorial; i
                   )}
                   {mov.TORQUE_APLICADO_NM !== null && (
                     <DetailChip icon={<Wrench className="size-3.5" />} label="Torque" value={`${mov.TORQUE_APLICADO_NM} Nm`} />
+                  )}
+                  {tipoBajaLabel && (
+                    <DetailChip icon={<PackageMinus className="size-3.5" />} label="Tipo de baja" value={tipoBajaLabel} />
                   )}
                   {mov.TALLER_ASIGNADO && (
                     <DetailChip icon={<FileText className="size-3.5" />} label="Taller" value={mov.TALLER_ASIGNADO} />

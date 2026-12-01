@@ -792,6 +792,7 @@ export interface NeumaticoDelHistorial {
   CAMBIO_KILOMETRAJE: null | number
   TIPO_TERRENO: null | string
   CONDICION: null | string
+  TIPO_BAJA: null | string
 }
 
 export const obtenerHistorialPorPlaca = async (placa: string) => {

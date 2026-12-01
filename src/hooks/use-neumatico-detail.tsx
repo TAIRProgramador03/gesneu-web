@@ -22,6 +22,7 @@ export interface MovimientoHistorial {
   USUARIO_REGISTRADOR: string
   FECHA_MOVIMIENTO: string
   FECHA_REGISTRO_MOVIMIENTO: string
+  TIPO_BAJA: string
 }
 
 
