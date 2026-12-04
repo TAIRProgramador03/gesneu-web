@@ -109,6 +109,12 @@ export default function Page(): React.JSX.Element {
   // Mientras no se sepa si hay pendientes tampoco se habilita nada: dejar actuar
   // y bloquear después sería peor que esperar un par de segundos.
   const placaBloqueadaPorColaS60 = !exentoColaS60 && (colaS60Cargando || placaBloqueada(vehiculo?.PLACA));
+  // GESNEU tiene talleres de varias operaciones, pero solo opera (asignar, inspeccionar,
+  // mantenimiento) las placas de TAIR LIMA. En las demás puede consultar, nada más.
+  const placaFueraDeOperacionPermitida =
+    String(user?.usuario ?? '').trim().toUpperCase() === 'GESNEU' &&
+    !!vehiculo &&
+    String(vehiculo.OPERACION ?? '').trim().toUpperCase() !== 'TAIR LIMA';
   const [error, setError] = React.useState<string | null>(null);
   const [transitoActivo, setTransitoActivo] = React.useState(false);
 
@@ -754,6 +760,11 @@ export default function Page(): React.JSX.Element {
                 <Typography variant="body2" color="text.secondary">
                   {[vehiculo.MARCA, vehiculo.MODELO, vehiculo.TIPO, vehiculo.COLOR, vehiculo.ANO].filter(Boolean).join(' · ')}
                 </Typography>
+                {placaFueraDeOperacionPermitida && (
+                  <Typography variant="caption" sx={{ color: 'warning.main', fontWeight: 600 }}>
+                    Solo puedes operar placas de TAIR LIMA. Esta placa es de solo consulta.
+                  </Typography>
+                )}
               </Stack>
 
               <Stack
@@ -767,7 +778,7 @@ export default function Page(): React.JSX.Element {
                 <LoadingButton2
                   variant="teal"
                   onClick={handleOpenModalConRefresh}
-                  disabled={placaBloqueadaPorColaS60}
+                  disabled={placaBloqueadaPorColaS60 || placaFueraDeOperacionPermitida}
                   icon={<ClipboardText />}
                 >
                   Asignar Neumático
@@ -785,6 +796,7 @@ export default function Page(): React.JSX.Element {
                   <DropdownMenuContent className="w-40" align="start">
                     <DropdownMenuGroup>
                       <DropdownMenuItem
+                        disabled={placaFueraDeOperacionPermitida}
                         onClick={async () => {
                           await refreshAsignados();
                           setOpenInspeccionModal(true);
@@ -814,21 +826,19 @@ export default function Page(): React.JSX.Element {
                   <DropdownMenuContent className="w-40" align="start">
                     <DropdownMenuGroup>
                       <DropdownMenuItem
+                        disabled={placaFueraDeOperacionPermitida}
                         onClick={handleAbrirMantenimientoReubicar}
                       >
                         <ArrowLeftRightIcon />
                         Reubicar
                       </DropdownMenuItem>
                       <DropdownMenuItem
+                        disabled={placaFueraDeOperacionPermitida}
                         onClick={handleAbrirMantenimientoDesasignar}
                       >
                         <Replace />
                         Desasignar
                       </DropdownMenuItem>
-                      {/* Sólo lee lo ya registrado: no cambia nada y el
-                          backend no le aplica la cola de S60. Ojo: hereda el
-                          `disabled` del botón Mantenimiento, así que con la
-                          placa bloqueada por una S60 vieja no se llega. */}
                       <DropdownMenuItem
                         onClick={() => setOpenReporteCambio(true)}
                       >
