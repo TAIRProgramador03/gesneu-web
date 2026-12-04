@@ -110,11 +110,11 @@ export default function Page(): React.JSX.Element {
   // y bloquear después sería peor que esperar un par de segundos.
   const placaBloqueadaPorColaS60 = !exentoColaS60 && (colaS60Cargando || placaBloqueada(vehiculo?.PLACA));
   // GESNEU tiene talleres de varias operaciones, pero solo opera (asignar, inspeccionar,
-  // mantenimiento) las placas de TAIR LIMA. En las demás puede consultar, nada más.
+  // mantenimiento) las placas de TAIR LIMA y TAIR AREQUIPA. En las demás puede consultar, nada más.
   const placaFueraDeOperacionPermitida =
     String(user?.usuario ?? '').trim().toUpperCase() === 'GESNEU' &&
     !!vehiculo &&
-    String(vehiculo.OPERACION ?? '').trim().toUpperCase() !== 'TAIR LIMA';
+    !['TAIR LIMA', 'TAIR AREQUIPA'].includes(String(vehiculo.OPERACION ?? '').trim().toUpperCase());
   const [error, setError] = React.useState<string | null>(null);
   const [transitoActivo, setTransitoActivo] = React.useState(false);
 
@@ -762,7 +762,7 @@ export default function Page(): React.JSX.Element {
                 </Typography>
                 {placaFueraDeOperacionPermitida && (
                   <Typography variant="caption" sx={{ color: 'warning.main', fontWeight: 600 }}>
-                    Solo puedes operar placas de TAIR LIMA. Esta placa es de solo consulta.
+                    Solo puedes operar placas de TAIR LIMA y TAIR AREQUIPA. Esta placa es de solo consulta.
                   </Typography>
                 )}
               </Stack>
