@@ -424,10 +424,11 @@ function dibujarTabla(
  * El reporte completo
  * ===================================================================== */
 
-export async function descargarReporteCambio(
+/** Arma el PDF sin guardarlo ni abrirlo: lo usan la descarga y la vista previa. */
+async function generarReporteCambio(
     reporte: ReporteCambioS60,
     vehiculo?: VehiculoReporte
-): Promise<string> {
+): Promise<{ doc: JsPDF; nombre: string }> {
     const doc = new JsPDF({ unit: 'mm', format: 'a4', orientation: 'landscape' });
     const logo = await cargarLogo();
 
@@ -618,6 +619,53 @@ export async function descargarReporteCambio(
     izquierda(doc, xSup + 21, y + hFirma - 8.5, 6, texto(reporte.supervisor), tamNombre(reporte.supervisor), false);
 
     const nombre = `FR-OP-03_${reporte.placa}_S60-${reporte.almacen}-${reporte.comprobante}.pdf`;
+    // El visor del navegador muestra este título en la pestaña en vez del
+    // identificador del blob.
+    doc.setProperties({ title: nombre.replace(/\.pdf$/, '') });
+    return { doc, nombre };
+}
+
+/** Genera el reporte y lo baja como archivo. Devuelve el nombre del archivo. */
+export async function descargarReporteCambio(
+    reporte: ReporteCambioS60,
+    vehiculo?: VehiculoReporte
+): Promise<string> {
+    const { doc, nombre } = await generarReporteCambio(reporte, vehiculo);
     doc.save(nombre);
     return nombre;
+}
+
+/**
+ * Abre una pestaña en blanco para la vista previa. Hay que llamarla
+ * SINCRÓNICAMENTE dentro del clic: si se abre después de un `await`, el
+ * navegador ya no la considera iniciada por el usuario y la bloquea como
+ * pop-up. Devuelve null si igual la bloquearon.
+ */
+export function abrirPestanaPrevisualizacion(): Window | null {
+    const ventana = window.open('', '_blank');
+    if (ventana) {
+        ventana.document.title = 'Generando reporte…';
+        ventana.document.body.style.cssText =
+            'margin:0;display:flex;align-items:center;justify-content:center;height:100vh;font-family:system-ui,sans-serif;color:#555';
+        ventana.document.body.textContent = 'Generando reporte…';
+    }
+    return ventana;
+}
+
+/**
+ * Genera el reporte y lo muestra en la pestaña que abrió
+ * `abrirPestanaPrevisualizacion`, con el visor de PDF del navegador.
+ *
+ * La URL del blob no se revoca: si se revocara, recargar la pestaña o
+ * descargar desde el visor fallaría. Pesa unos pocos KB y el navegador la
+ * libera al cerrar la app.
+ */
+export async function previsualizarReporteCambio(
+    ventana: Window,
+    reporte: ReporteCambioS60,
+    vehiculo?: VehiculoReporte
+): Promise<void> {
+    const { doc } = await generarReporteCambio(reporte, vehiculo);
+    const url = URL.createObjectURL(doc.output('blob'));
+    ventana.location.href = url;
 }

@@ -10,7 +10,7 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import { useMediaQuery, useTheme } from '@mui/material';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDownUp, CalendarDays, Download, FileText, X } from 'lucide-react';
+import { ArrowDownUp, CalendarDays, Download, Eye, FileText, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 import {
@@ -20,7 +20,12 @@ import {
 } from '@/api/Neumaticos';
 import { Button as ButtonCustom } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { descargarReporteCambio, type VehiculoReporte } from '@/utils/reporte-cambio-pdf';
+import {
+    abrirPestanaPrevisualizacion,
+    descargarReporteCambio,
+    previsualizarReporteCambio,
+    type VehiculoReporte,
+} from '@/utils/reporte-cambio-pdf';
 
 interface ModalReporteCambioProps {
     open: boolean;
@@ -42,7 +47,8 @@ interface ModalReporteCambioProps {
 export function ModalReporteCambio({ open, onClose, placa, vehiculo }: ModalReporteCambioProps): React.JSX.Element {
     const theme = useTheme();
     const esPantallaChica = useMediaQuery(theme.breakpoints.down('md'));
-    const [descargando, setDescargando] = React.useState<string | null>(null);
+    /** Qué reporte se está generando y para qué; bloquea los demás botones mientras tanto. */
+    const [enCurso, setEnCurso] = React.useState<{ clave: string; accion: 'ver' | 'bajar' } | null>(null);
 
     const { data, isLoading, isError } = useQuery({
         queryKey: ['reportes-cambio-s60', placa],
@@ -52,27 +58,50 @@ export function ModalReporteCambio({ open, onClose, placa, vehiculo }: ModalRepo
 
     const reportes = data?.reportes ?? [];
 
-    const bajar = async (reporte: ReporteCambioS60) => {
-        setDescargando(reporte.clave);
+    // El listado no trae `montados` (el juego completo que quedó montado):
+    // esa reconstrucción cuesta una consulta por S60, así que se pide sólo
+    // del que se va a ver o imprimir. Si falla, sale igual con lo que ya hay
+    // en la lista.
+    const obtenerCompleto = async (reporte: ReporteCambioS60): Promise<ReporteCambioS60> => {
         try {
-            // El listado no trae `montados` (el juego completo que quedó
-            // montado): esa reconstrucción cuesta una consulta por S60, así
-            // que se pide sólo del que se va a imprimir. Si falla, se imprime
-            // igual con lo que ya hay en la lista.
-            let completo = reporte;
-            try {
-                completo = await obtenerReporteCambio(placa, reporte.almacen, reporte.comprobante);
-            } catch (error) {
-                console.warn('[ModalReporteCambio] Sin el detalle, se usa el del listado:', error);
-            }
+            return await obtenerReporteCambio(placa, reporte.almacen, reporte.comprobante);
+        } catch (error) {
+            console.warn('[ModalReporteCambio] Sin el detalle, se usa el del listado:', error);
+            return reporte;
+        }
+    };
 
+    const bajar = async (reporte: ReporteCambioS60) => {
+        setEnCurso({ clave: reporte.clave, accion: 'bajar' });
+        try {
+            const completo = await obtenerCompleto(reporte);
             const nombre = await descargarReporteCambio(completo, { ...vehiculo, PLACA: placa });
             toast.success(`Reporte descargado: ${nombre}`);
         } catch (error) {
             console.error('[ModalReporteCambio] No se pudo generar el PDF:', error);
             toast.error('No se pudo generar el PDF del reporte.');
         } finally {
-            setDescargando(null);
+            setEnCurso(null);
+        }
+    };
+
+    const ver = async (reporte: ReporteCambioS60) => {
+        // Antes de cualquier await: si no, el navegador bloquea la pestaña.
+        const ventana = abrirPestanaPrevisualizacion();
+        if (!ventana) {
+            toast.error('El navegador bloqueó la pestaña nueva. Permite las ventanas emergentes para este sitio.');
+            return;
+        }
+        setEnCurso({ clave: reporte.clave, accion: 'ver' });
+        try {
+            const completo = await obtenerCompleto(reporte);
+            await previsualizarReporteCambio(ventana, completo, { ...vehiculo, PLACA: placa });
+        } catch (error) {
+            console.error('[ModalReporteCambio] No se pudo previsualizar el PDF:', error);
+            ventana.close();
+            toast.error('No se pudo generar el PDF del reporte.');
+        } finally {
+            setEnCurso(null);
         }
     };
 
@@ -169,15 +198,34 @@ export function ModalReporteCambio({ open, onClose, placa, vehiculo }: ModalRepo
                                     </div>
                                 </div>
 
-                                <ButtonCustom
-                                    variant="primary"
-                                    className="w-full shrink-0 sm:w-auto"
-                                    disabled={descargando !== null}
-                                    onClick={() => void bajar(reporte)}
-                                >
-                                    <Download className="h-4 w-4" />
-                                    {descargando === reporte.clave ? 'Generando…' : 'Descargar PDF'}
-                                </ButtonCustom>
+                                <div className="flex shrink-0 gap-2">
+                                    <ButtonCustom
+                                        variant="outline"
+                                        size="icon"
+                                        className="shrink-0 border-amber-300 bg-amber-50 text-amber-600 shadow-sm shadow-amber-200/60 hover:border-amber-400 hover:bg-amber-100 hover:text-amber-700 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-400 dark:shadow-none dark:hover:bg-amber-500/20 dark:hover:text-amber-300"
+                                        disabled={enCurso !== null}
+                                        onClick={() => void ver(reporte)}
+                                        aria-label="Ver PDF en otra pestaña"
+                                        title="Ver PDF en otra pestaña"
+                                    >
+                                        {enCurso?.clave === reporte.clave && enCurso.accion === 'ver' ? (
+                                            <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                                        ) : (
+                                            <Eye className="h-4 w-4" />
+                                        )}
+                                    </ButtonCustom>
+                                    <ButtonCustom
+                                        variant="primary"
+                                        className="flex-1 sm:flex-none"
+                                        disabled={enCurso !== null}
+                                        onClick={() => void bajar(reporte)}
+                                    >
+                                        <Download className="h-4 w-4" />
+                                        {enCurso?.clave === reporte.clave && enCurso.accion === 'bajar'
+                                            ? 'Generando…'
+                                            : 'Descargar PDF'}
+                                    </ButtonCustom>
+                                </div>
                             </div>
                         ))}
                     </div>

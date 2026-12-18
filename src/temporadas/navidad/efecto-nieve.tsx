@@ -6,15 +6,32 @@ interface Copo {
   x: number;
   y: number;
   radio: number;
+  /** Píxeles por segundo. */
   velocidad: number;
-  deriva: number;
+  /** Amplitud del vaivén lateral, en px. */
+  vaiven: number;
+  frecuencia: number;
   fase: number;
-  celeste: boolean;
+  opacidad: number;
 }
 
-const CANTIDAD_COPOS = 70;
+/** Un copo cada tantos px² de pantalla: menos copos en el celular que en un monitor grande. */
+const PIXELES_POR_COPO = 34_000;
+const MIN_COPOS = 14;
+const MAX_COPOS = 44;
 
-/** Nieve en un canvas fijo. No intercepta clics y respeta "reducir movimiento". */
+/** Cantidad de copos según el tamaño de la ventana. */
+function cantidadPara(ancho: number, alto: number): number {
+  return Math.max(MIN_COPOS, Math.min(MAX_COPOS, Math.round((ancho * alto) / PIXELES_POR_COPO)));
+}
+
+/**
+ * Nieve suave en un canvas fijo. No intercepta clics y respeta "reducir movimiento".
+ *
+ * Pensada para acompañar sin estorbar: pocos copos, pequeños, translúcidos y
+ * lentos. La velocidad va en px/segundo (no por frame), así cae igual en un
+ * monitor de 60 Hz que en uno de 144 Hz.
+ */
 export function EfectoNieve(): React.JSX.Element | null {
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
 
@@ -26,6 +43,24 @@ export function EfectoNieve(): React.JSX.Element | null {
 
     let ancho = 0;
     let alto = 0;
+
+    // Profundidad 0 (lejos) a 1 (cerca): los lejanos son más chicos, lentos y
+    // tenues. Da sensación de fondo sin sumar copos.
+    const nuevoCopo = (yInicial?: number): Copo => {
+      const profundidad = Math.random();
+      return {
+        x: Math.random() * ancho,
+        y: yInicial ?? -6,
+        radio: 1.2 + profundidad * 1.9,
+        velocidad: 14 + profundidad * 28,
+        vaiven: 6 + Math.random() * 14,
+        frecuencia: 0.2 + Math.random() * 0.4,
+        fase: Math.random() * Math.PI * 2,
+        opacidad: 0.55 + profundidad * 0.4,
+      };
+    };
+
+    let copos: Copo[] = [];
     const ajustar = () => {
       const dpr = window.devicePixelRatio || 1;
       ancho = window.innerWidth;
@@ -33,46 +68,47 @@ export function EfectoNieve(): React.JSX.Element | null {
       canvas.width = ancho * dpr;
       canvas.height = alto * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const objetivo = cantidadPara(ancho, alto);
+      if (copos.length > objetivo) copos = copos.slice(0, objetivo);
+      while (copos.length < objetivo) copos.push(nuevoCopo(Math.random() * alto));
     };
     ajustar();
 
-    const nuevoCopo = (yInicial?: number): Copo => ({
-      x: Math.random() * ancho,
-      y: yInicial ?? -10,
-      radio: 1.5 + Math.random() * 3,
-      velocidad: 0.5 + Math.random() * 1.2,
-      deriva: 0.3 + Math.random() * 0.8,
-      fase: Math.random() * Math.PI * 2,
-      celeste: Math.random() < 0.5,
-    });
-    const copos = Array.from({ length: CANTIDAD_COPOS }, () => nuevoCopo(Math.random() * alto));
-
     let frame = 0;
+    let anterior = 0;
     let t = 0;
-    const dibujar = () => {
+    const dibujar = (ahora: number) => {
+      // Tope de 50 ms: al volver de otra pestaña no hay un salto brusco.
+      const dt = anterior ? Math.min((ahora - anterior) / 1000, 0.05) : 0;
+      anterior = ahora;
+      t += dt;
+
       ctx.clearRect(0, 0, ancho, alto);
-      t += 0.01;
-      // Contorno azul marcado: es lo que permite verlos sobre fondo blanco, y
-      // sobre el panel oscuro el relleno claro sigue destacando.
-      ctx.shadowColor = 'rgba(60, 110, 190, 0.5)';
-      ctx.shadowBlur = 3;
-      ctx.strokeStyle = 'rgba(60, 110, 190, 0.85)';
-      ctx.lineWidth = 1.2;
+      // Relleno celeste translúcido con un borde azul fino: se distingue sobre
+      // el fondo blanco sin el contorno grueso de antes, y sobre el panel
+      // oscuro el relleno claro basta.
+      ctx.lineWidth = 0.9;
       for (const c of copos) {
-        c.y += c.velocidad;
-        c.x += Math.sin(t * c.deriva + c.fase) * 0.6;
-        if (c.y > alto + 10) Object.assign(c, nuevoCopo());
-        ctx.fillStyle = c.celeste ? '#bfe0ff' : '#ffffff';
+        c.y += c.velocidad * dt;
+        if (c.y > alto + 6) Object.assign(c, nuevoCopo());
+        const x = c.x + Math.sin(t * c.frecuencia * Math.PI * 2 + c.fase) * c.vaiven;
+
+        ctx.globalAlpha = c.opacidad;
+        ctx.fillStyle = '#e6f2ff';
+        ctx.strokeStyle = 'rgba(60, 110, 190, 0.75)';
         ctx.beginPath();
-        ctx.arc(c.x, c.y, c.radio, 0, Math.PI * 2);
+        ctx.arc(x, c.y, c.radio, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
+      ctx.globalAlpha = 1;
       frame = requestAnimationFrame(dibujar);
     };
 
     const alCambiarVisibilidad = () => {
       cancelAnimationFrame(frame);
+      anterior = 0;
       if (!document.hidden) frame = requestAnimationFrame(dibujar);
     };
 
